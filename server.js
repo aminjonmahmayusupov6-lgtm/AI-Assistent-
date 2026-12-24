@@ -5,10 +5,10 @@ app.use(express.json({ limit: "1mb" }));
 
 const PORT = process.env.PORT || 3000;
 const TELEGRAM_BOT_TOKEN = process.env.TELEGRAM_BOT_TOKEN;
-const GEMINI_API_KEY = process.env.GEMINI_API_KEY;
+const COHERE_API_KEY = process.env.COHERE_API_KEY;
+const COHERE_MODEL = process.env.COHERE_MODEL || "command-a-03-2025";
 const WEBHOOK_SECRET = process.env.WEBHOOK_SECRET;
 const PUBLIC_URL = process.env.PUBLIC_URL;
-const GEMINI_MODEL = process.env.GEMINI_MODEL || "gemini-2.5-flash";
 
 const telegramApi = (method) =>
   `https://api.telegram.org/bot${TELEGRAM_BOT_TOKEN}/${method}`;
@@ -26,33 +26,41 @@ async function telegram(method, body) {
   return data.result;
 }
 
-async function askGemini(userText) {
-  if (!GEMINI_API_KEY) throw new Error("GEMINI_API_KEY is not configured");
+async function askCohere(userText) {
+  if (!COHERE_API_KEY) throw new Error("COHERE_API_KEY is not configured");
 
-  const url = `https://generativelanguage.googleapis.com/v1beta/models/${GEMINI_MODEL}:generateContent?key=${GEMINI_API_KEY}`;
-  const response = await fetch(url, {
+  const response = await fetch("https://api.cohere.com/v2/chat", {
     method: "POST",
-    headers: { "content-type": "application/json" },
+    headers: {
+      "Authorization": `Bearer ${COHERE_API_KEY}`,
+      "Content-Type": "application/json"
+    },
     body: JSON.stringify({
-      system_instruction: {
-        parts: [{
-          text: "Sen AI Assistant nomli yordamchisan. O'zbek tilida aniq, muloyim va tabiiy javob ber. Foydalanuvchining savoliga bevosita javob qaytar. Bilmagan narsangni to'qib chiqarmagin."
-        }]
-      },
-      contents: [{ role: "user", parts: [{ text: userText }] }],
-      generationConfig: { temperature: 0.7, maxOutputTokens: 700 }
+      model: COHERE_MODEL,
+      messages: [
+        {
+          role: "system",
+          content: "Sen AI Assistant nomli yordamchisan. O'zbek tilida aniq, muloyim va tabiiy javob ber. Foydalanuvchining savoliga bevosita javob qaytar. Bilmagan narsangni to'qib chiqarmagin."
+        },
+        { role: "user", content: userText }
+      ],
+      temperature: 0.7,
+      max_tokens: 700
     })
   });
 
   const data = await response.json();
   if (!response.ok) {
-    throw new Error(data.error?.message || `Gemini API error: ${response.status}`);
+    throw new Error(data.message || data.error || `Cohere API error: ${response.status}`);
   }
 
-  return data.candidates?.[0]?.content?.parts
-    ?.map((part) => part.text || "")
-    .join("")
-    .trim() || "Kechirasiz, hozir javob tayyorlay olmadim.";
+  const answer = data.message?.content
+    ?.filter((part) => part.type === "text")
+    ?.map((part) => part.text)
+    ?.join("\n")
+    ?.trim();
+
+  return answer || "Kechirasiz, hozir javob tayyorlay olmadim.";
 }
 
 app.get("/", (_req, res) => {
@@ -61,7 +69,7 @@ app.get("/", (_req, res) => {
     service: "AI Assistant Telegram Business Bot",
     configured: {
       telegram: Boolean(TELEGRAM_BOT_TOKEN),
-      gemini: Boolean(GEMINI_API_KEY)
+      cohere: Boolean(COHERE_API_KEY)
     }
   });
 });
@@ -74,7 +82,6 @@ app.post("/webhook", async (req, res) => {
     return res.sendStatus(401);
   }
 
-  // Acknowledge quickly; process the update after responding.
   res.sendStatus(200);
 
   const update = req.body || {};
@@ -86,7 +93,7 @@ app.post("/webhook", async (req, res) => {
   try {
     const connectionId = message.business_connection_id;
     const chatId = message.chat.id;
-    const answer = await askGemini(message.text);
+    const answer = await askCohere(message.text);
 
     await telegram("sendMessage", {
       business_connection_id: connectionId,
