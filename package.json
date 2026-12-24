@@ -1,0 +1,16 @@
+{
+  "name": "ai-assistent-telegram-business-bot",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Telegram Business auto-reply assistant powered by Gemini",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "dependencies": {
+    "express": "^4.21.2"
+  }
+}
