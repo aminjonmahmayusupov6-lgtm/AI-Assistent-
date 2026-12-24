@@ -9,11 +9,11 @@ services:
     envVars:
       - key: TELEGRAM_BOT_TOKEN
         sync: false
-      - key: GEMINI_API_KEY
+      - key: COHERE_API_KEY
         sync: false
       - key: WEBHOOK_SECRET
         generateValue: true
       - key: PUBLIC_URL
         sync: false
-      - key: GEMINI_MODEL
-        value: gemini-2.5-flash
+      - key: COHERE_MODEL
+        value: command-a-03-2025
